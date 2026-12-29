@@ -1,0 +1,16 @@
+{
+  "name": "NodeDock — Multi-Node Control Panel",
+  "short_name": "NodeDock",
+  "description": "Painel de operacoes para bots Discord (Redmi/PM2) e servidor Linux/Minecraft (Ubuntu).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090e1a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

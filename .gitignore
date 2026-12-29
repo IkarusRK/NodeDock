@@ -1,0 +1,32 @@
+# Ambiente e segredos
+.env
+.env.*
+!.env.example
+.api-token
+nodes.local.json
+config.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+
+# Logs e backups locais
+logs/
+*.log
+*.jsonl
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

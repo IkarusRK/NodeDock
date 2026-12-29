@@ -1,0 +1,32 @@
+{
+  "port": 3847,
+  "allowLanUi": false,
+  "redmi": {
+    "enabled": true,
+    "sshHostAlias": "redmi",
+    "sshIp": "192.168.0.10",
+    "sshPort": 8022,
+    "sshUser": "termux_user",
+    "sshKeyPath": "~/.ssh/id_ed25519",
+    "botsDir": "~/bots",
+    "connectionMode": "auto"
+  },
+  "ubuntu": {
+    "enabled": true,
+    "sshIp": "192.168.0.20",
+    "sshPort": 22,
+    "sshUser": "ubuntu",
+    "sshKeyPath": "~/.ssh/id_ed25519",
+    "serverDir": "/home/ubuntu/mine-server",
+    "allowedRoots": [
+      "/home/ubuntu/mine-server"
+    ],
+    "tmuxSession": "minecraft_hub",
+    "startScript": "/home/ubuntu/iniciar_servidor.sh",
+    "rconHost": "127.0.0.1",
+    "rconPort": 25575,
+    "rconPassword": "",
+    "mcrconBin": "/home/ubuntu/mcrcon/mcrcon",
+    "reserveLinuxRamGb": 3
+  }
+}

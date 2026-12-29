@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>NodeDock — Painel Multi-No</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/icon.svg" alt="NodeDock" />
+      <div>
+        <h1>NodeDock</h1>
+        <span id="modeSubtitle">Carregando nos...</span>
+      </div>
+    </div>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="ubuntu">Servidor Mine (Ubuntu)</button>
+      <button class="tab-btn" data-tab="redmi">Bots Discord (Redmi)</button>
+      <button class="tab-btn" data-tab="events">Eventos & Auditoria</button>
+      <button class="tab-btn" data-tab="config">Config & Guia IA</button>
+    </nav>
+
+    <div class="status-pills">
+      <span id="pillUbuntu" class="pill">Ubuntu: ...</span>
+      <span id="pillRedmi" class="pill">Redmi: ...</span>
+      <button id="btnRefreshAll" class="btn sm">Atualizar</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ABA 1: UBUNTU / MINECRAFT -->
+    <section id="tab-ubuntu" class="tab-panel active">
+      <div class="grid-4">
+        <div class="card">
+          <div class="metric-label">Servidor Minecraft</div>
+          <div id="mcStatus" class="metric-value">--</div>
+          <div id="mcSub" class="metric-sub">tmux / playit</div>
+        </div>
+        <div class="card">
+          <div class="metric-label">RAM Host & JVM</div>
+          <div id="ubRam" class="metric-value">--</div>
+          <div id="ubRamSub" class="metric-sub">user_jvm_args.txt</div>
+        </div>
+        <div class="card">
+          <div class="metric-label">Disco (/)</div>
+          <div id="ubDisk" class="metric-value">--</div>
+          <div class="progress"><div id="ubDiskBar" class="progress-bar" style="width:0%"></div></div>
+        </div>
+        <div class="card">
+          <div class="metric-label">CPU & Bateria</div>
+          <div id="ubBattery" class="metric-value">--</div>
+          <div id="ubCpuSub" class="metric-sub">--</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="row" style="margin-bottom: 10px;">
+            <h3>Seletor de RAM da JVM (user_jvm_args.txt)</h3>
+            <span id="ramSafeBadge" class="pill ok">Limite seguro: --</span>
+          </div>
+          <p class="metric-sub" style="margin-top:0">
+            Altera <code>-Xms</code> e <code>-Xmx</code> preservando flags G1GC/NeoForge e reservando memoria para o Linux.
+          </p>
+          <div class="row" style="justify-content:flex-start; margin: 12px 0;">
+            <button class="btn sm" data-ram-preset="4">Leve (4 GB)</button>
+            <button class="btn sm" data-ram-preset="8">Medio (8 GB)</button>
+            <button class="btn sm primary" data-ram-preset="12">ATM10 (12 GB)</button>
+          </div>
+          <div class="grid-2" style="margin-bottom: 10px;">
+            <div class="field">
+              <label for="inputXmx">RAM Maxima (-Xmx em GB)</label>
+              <input id="inputXmx" type="number" min="2" max="32" value="12" />
+            </div>
+            <div class="field">
+              <label for="inputXms">RAM Inicial (-Xms em GB)</label>
+              <input id="inputXms" type="number" min="1" max="32" value="6" />
+            </div>
+          </div>
+          <button id="btnSaveRam" class="btn primary">Aplicar RAM no Ubuntu</button>
+        </div>
+
+        <div class="card">
+          <div class="row" style="margin-bottom: 10px;">
+            <h3>Controle do Servidor & RCON</h3>
+            <div class="row">
+              <button id="btnMcStart" class="btn sm ok">Iniciar</button>
+              <button id="btnMcStop" class="btn sm danger">Parar</button>
+              <button id="btnMcLogs" class="btn sm">Logs tmux</button>
+            </div>
+          </div>
+          <div class="row" style="gap: 8px;">
+            <input id="inputRcon" placeholder="Comando RCON/console (ex.: list, tps, save-all, say Ola)" style="flex:1" />
+            <button id="btnSendRcon" class="btn primary">Enviar</button>
+          </div>
+          <pre id="mcConsole" class="console">Clique em "Logs tmux" ou envie um comando RCON.</pre>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="row" style="margin-bottom: 10px;">
+          <div>
+            <h3 style="margin-bottom: 2px;">Instancias / Pastas de Modpacks no Ubuntu</h3>
+            <span class="metric-sub">Alterne entre modpacks, crie pastas novas (ex.: <code>mine-atm10</code>) ou apague uma instancia antiga para liberar SSD.</span>
+          </div>
+          <div class="row">
+            <button id="btnNewInstance" class="btn sm primary">+ Nova Pasta (mine-...)</button>
+            <button id="btnWipeServer" class="btn sm danger">Limpa Geral (Zerar Pasta)</button>
+            <button id="btnDeleteInstance" class="btn sm danger">Apagar Pasta Inteira</button>
+          </div>
+        </div>
+        <div id="instancesList" class="row" style="justify-content:flex-start; gap:8px;"></div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="row" style="margin-bottom: 10px;">
+          <div>
+            <h3 style="margin-bottom: 2px;">Crash Doctor — Diagnostico de Logs & Auto-Quarentena</h3>
+            <span class="metric-sub">Identifica mods client-side, dependencias faltando (inclusive Jar-in-Jar), conflitos de Mixin e OOM direto dos crash-reports e <code>latest.log</code>.</span>
+          </div>
+          <div class="row">
+            <select id="crashFileSelect" style="width: 240px;">
+              <option value="">Ultimo crash-report automatico</option>
+              <option value="latest.log">Apenas logs/latest.log</option>
+            </select>
+            <button id="btnRunCrashDoctor" class="btn sm primary">Analisar Logs</button>
+            <button id="btnQuarantineAll" class="btn sm danger" style="display:none;">Quarentena em Todos</button>
+            <button id="btnCopyCrashSummary" class="btn sm" style="display:none;">Copiar resumo pra IA</button>
+          </div>
+        </div>
+        <div id="crashDoctorBody" class="metric-sub">
+          Clique em <strong>Analisar Logs</strong> para diagnosticar os crash-reports do servidor Ubuntu.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom: 12px;">
+          <div>
+            <h3 style="margin-bottom: 2px;">Gerenciador Visual de Arquivos, Mundos & Mods</h3>
+            <span id="filesBreadcrumb" class="metric-sub">/</span>
+          </div>
+          <div class="row">
+            <button id="btnGoUp" class="btn sm">Voltar (..)</button>
+            <button id="btnGoRoot" class="btn sm">Raiz</button>
+            <button id="btnGoMods" class="btn sm primary">mods/</button>
+            <button id="btnUploadFolder" class="btn sm ok">Enviar Pasta Inteira</button>
+            <button id="btnUploadZip" class="btn sm ok">Enviar .zip (Extrair)</button>
+            <button id="btnClearMods" class="btn sm danger">Limpar mods/</button>
+          </div>
+        </div>
+
+        <div id="dropzone" class="dropzone">
+          Arraste arquivos <strong>.jar</strong>, configs ou um <strong>.zip</strong> de modpack aqui (ou clique para selecionar).
+          <div id="uploadProgress" class="metric-sub" style="margin-top:6px;"></div>
+          <input id="fileInput" type="file" multiple hidden />
+          <input id="folderInput" type="file" webkitdirectory directory multiple hidden />
+          <input id="zipInput" type="file" accept=".zip" hidden />
+        </div>
+
+        <div class="row" style="margin-bottom: 12px;">
+          <input id="fileSearch" placeholder="Buscar mod, mundo ou arquivo (ex.: create, mekanism, world)..." style="flex:1; min-width:220px;" />
+          <select id="fileModFilter" style="width: 170px;">
+            <option value="all">Todos os itens</option>
+            <option value="enabled">Mods ativos</option>
+            <option value="disabled">Mods desativados</option>
+            <option value="dirs">Apenas pastas</option>
+          </select>
+          <span id="filesCountBadge" class="pill">0 itens</span>
+        </div>
+
+        <table class="file-table">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Tamanho</th>
+              <th>Status</th>
+              <th style="text-align:right">Acoes</th>
+            </tr>
+          </thead>
+          <tbody id="filesTbody">
+            <tr><td colspan="4" class="metric-sub">Carregando arquivos...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ABA 2: REDMI / BOTS DISCORD -->
+    <section id="tab-redmi" class="tab-panel">
+      <div class="row" style="margin-bottom: 16px;">
+        <div>
+          <h2 style="margin:0 0 4px;">Bots no Redmi Note 13 (Termux / PM2)</h2>
+          <span id="redmiSummary" class="metric-sub">Conectando...</span>
+        </div>
+        <div class="row">
+          <button id="btnAdbForward" class="btn sm">Ativar Cabo USB (ADB 8022)</button>
+          <button id="btnOpenAddBot" class="btn primary">+ Adicionar Bot do Git</button>
+        </div>
+      </div>
+
+      <div id="botsGrid" class="grid-2"></div>
+
+      <div class="card" id="botLogsCard" style="display:none; margin-top: 16px;">
+        <div class="row">
+          <h3 id="botLogsTitle">Logs PM2</h3>
+          <button id="btnCloseBotLogs" class="btn sm">Fechar</button>
+        </div>
+        <pre id="botLogsOutput" class="console"></pre>
+      </div>
+    </section>
+
+    <!-- ABA 3: EVENTOS & AUDITORIA -->
+    <section id="tab-events" class="tab-panel">
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="row">
+          <div style="flex:1; min-width: 220px;">
+            <input id="eventSearch" placeholder="Buscar por resumo, evento, usuario ou bot..." />
+          </div>
+          <select id="eventBotFilter" style="width: 180px;">
+            <option value="all">Todos os bots</option>
+          </select>
+          <select id="eventLevelFilter" style="width: 140px;">
+            <option value="all">Todos niveis</option>
+            <option value="info">info</option>
+            <option value="warn">warn</option>
+            <option value="security">security</option>
+            <option value="error">error</option>
+          </select>
+          <button id="btnReloadEvents" class="btn sm primary">Filtrar</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom: 10px;">
+          <h3>Feed de Auditoria (SSE Ao Vivo + JSONL)</h3>
+          <span id="sseStatus" class="pill ok">SSE Conectado</span>
+        </div>
+        <div id="eventsList" class="event-list"></div>
+      </div>
+    </section>
+
+    <!-- ABA 4: CONFIG & INTEGRACAO IA -->
+    <section id="tab-config" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Configuracao dos Nos (config.local.json)</h3>
+          <div class="field">
+            <label>Ubuntu SSH IP</label>
+            <input id="cfgUbuntuIp" />
+          </div>
+          <div class="field">
+            <label>Ubuntu Usuario</label>
+            <input id="cfgUbuntuUser" />
+          </div>
+          <div class="field">
+            <label>Pasta do Servidor Mine (Ubuntu)</label>
+            <input id="cfgUbuntuDir" />
+          </div>
+          <div class="field">
+            <label>Redmi SSH IP (LAN)</label>
+            <input id="cfgRedmiIp" />
+          </div>
+          <div class="field">
+            <label>Modo de Conexao Redmi</label>
+            <select id="cfgRedmiMode">
+              <option value="auto">Auto (Cabo USB -> Wi-Fi)</option>
+              <option value="usb">Somente Cabo USB (ADB 127.0.0.1:8022)</option>
+              <option value="wifi">Somente Wi-Fi LAN</option>
+            </select>
+          </div>
+          <button id="btnSaveConfig" class="btn primary">Salvar Configuracao</button>
+        </div>
+
+        <div class="card">
+          <h3>Conectar Novo Bot (Copiar para .env ou IA)</h3>
+          <p class="metric-sub">
+            Qualquer bot Python ou Node.js pode enviar eventos para o NodeDock usando este bloco (documentacao completa em <code>docs/BOT_INTEGRATION.md</code>):
+          </p>
+          <pre id="integrationSnippet" class="console"></pre>
+          <button id="btnCopyIntegration" class="btn sm primary" style="margin-top: 10px;">Copiar bloco .env</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL ADICIONAR BOT -->
+  <div id="addBotModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="row" style="margin-bottom: 12px;">
+        <h3 style="margin:0;">Deploy de Bot Discord via Git</h3>
+        <button id="btnCloseAddBot" class="btn sm">Fechar</button>
+      </div>
+      <div class="field">
+        <label>Nome do bot (pasta e processo PM2)</label>
+        <input id="botName" placeholder="ex.: discord-ai-sheets" />
+      </div>
+      <div class="field">
+        <label>URL do repositorio Git (HTTPS ou SSH)</label>
+        <input id="botRepo" placeholder="https://github.com/IkarusRK/discord-ai-sheets-agent.git" />
+      </div>
+      <div class="grid-2" style="margin-bottom: 0;">
+        <div class="field">
+          <label>Branch (opcional)</label>
+          <input id="botBranch" placeholder="main ou bot-discord" />
+        </div>
+        <div class="field">
+          <label>Arquivo principal</label>
+          <input id="botEntry" value="bot.py" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Runtime</label>
+        <select id="botRuntime">
+          <option value="python3">Python 3</option>
+          <option value="node">Node.js</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="row">
+          <label style="margin:0;">Variaveis .env (gravado com chmod 600 no servidor)</label>
+          <button id="btnInjectPanelEnv" type="button" class="btn sm">+ Injetar NodeDock API</button>
+        </div>
+        <textarea id="botEnv" class="mono" rows="5" placeholder="DISCORD_TOKEN=...&#10;BOT_PANEL_NAME=..."></textarea>
+      </div>
+      <button id="btnSubmitAddBot" class="btn primary" style="width:100%;">Clonar, Instalar e Iniciar no PM2</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

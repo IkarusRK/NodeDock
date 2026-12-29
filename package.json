@@ -1,0 +1,14 @@
+{
+  "name": "nodedock",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Painel multi-no para gerenciar bots Discord (Termux/PM2) e servidores Linux/Minecraft (mods, RAM JVM, RCON e telemetria).",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "demo": "node src/server.js --demo",
+    "test": "node --test tests/*.test.js"
+  }
+}
