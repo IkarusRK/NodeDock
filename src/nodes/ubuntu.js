@@ -8,7 +8,7 @@ import {
   validateRelativeUploadPath,
   validateSimpleFileName,
 } from '../security.js';
-import { runSshScript, uploadBufferViaSsh } from './ssh.js';
+import { runSshScript, uploadBufferViaSsh, uploadStreamViaSsh } from './ssh.js';
 
 const CLEARABLE_FOLDERS = new Set([
   'mods',
@@ -358,18 +358,41 @@ export async function uploadUbuntuFile(ubuntuCfg, { relDir = 'mods', filename, r
   const mk = await runSshScript(target, 'mkdir -p "$1"', [parentDir], 10000);
   if (!mk.ok) throw new Error(mk.stderr || 'Nao foi possivel criar subpasta destino.');
 
-  const up = await uploadBufferViaSsh(target, fullPath, buffer, 120000);
+  const up = await uploadBufferViaSsh(target, fullPath, buffer, 180000);
   if (!up.ok) throw new Error(up.stderr || 'Falha no upload do arquivo.');
   return { ok: true, path: fullPath, size: buffer.length };
 }
 
-export async function uploadAndExtractZip(ubuntuCfg, { relDir = '', buffer, rootDir = '' }) {
+export async function uploadUbuntuFileStream(
+  ubuntuCfg,
+  { relDir = 'mods', filename, relFilePath = '', stream, rootDir = '', maxBytes = 512 * 1024 * 1024 }
+) {
+  const activeRoot = getActiveRoot(ubuntuCfg, rootDir);
+  const targetSubPath = relFilePath
+    ? validateRelativeUploadPath(relFilePath)
+    : path.posix.join(relDir || '', validateSimpleFileName(filename));
+
+  const fullPath = resolveSafeRemotePath(activeRoot, targetSubPath);
+  const parentDir = path.posix.dirname(fullPath);
+  const target = resolveUbuntuTarget(ubuntuCfg);
+
+  const mk = await runSshScript(target, 'mkdir -p "$1"', [parentDir], 10000);
+  if (!mk.ok) throw new Error(mk.stderr || 'Nao foi possivel criar subpasta destino.');
+
+  const up = await uploadStreamViaSsh(target, fullPath, stream, { maxBytes, timeoutMs: 300000 });
+  if (!up.ok) throw new Error(up.stderr || 'Falha no upload do arquivo.');
+  return { ok: true, path: fullPath, size: up.size || 0 };
+}
+
+export async function uploadAndExtractZip(ubuntuCfg, { relDir = '', buffer, stream = null, rootDir = '', maxBytes = 512 * 1024 * 1024 }) {
   const activeRoot = getActiveRoot(ubuntuCfg, rootDir);
   const targetDir = resolveSafeRemotePath(activeRoot, relDir);
   const tempZip = `/tmp/nodedock_upload_${Date.now()}.zip`;
   const target = resolveUbuntuTarget(ubuntuCfg);
 
-  const up = await uploadBufferViaSsh(target, tempZip, buffer, 180000);
+  const up = stream
+    ? await uploadStreamViaSsh(target, tempZip, stream, { maxBytes, timeoutMs: 300000 })
+    : await uploadBufferViaSsh(target, tempZip, buffer, 180000);
   if (!up.ok) throw new Error(up.stderr || 'Falha ao enviar arquivo .zip.');
 
   // Extrai com protecao contra Zip-Slip e remove o temporario

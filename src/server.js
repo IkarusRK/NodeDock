@@ -336,8 +336,30 @@ export function createNodeDockServer({
       }
 
       if (req.method === 'POST' && pathname === '/api/ubuntu/files/upload') {
-        // Ate 96 MB em base64 para arquivos .jar de modpacks pesados
-        const body = await readJsonBody(req, 96 * 1024 * 1024);
+        const contentType = String(req.headers['content-type'] || '').toLowerCase();
+        if (contentType.includes('application/octet-stream')) {
+          const relDir = url.searchParams.get('relDir') || '';
+          const filename = url.searchParams.get('filename') || '';
+          const relFilePath = url.searchParams.get('relFilePath') || '';
+          const rootDir = url.searchParams.get('rootDir') || '';
+          if (demo) {
+            let size = 0;
+            for await (const chunk of req) size += chunk.length;
+            return sendJson(res, 201, demo.uploadFile({ filename: filename || relFilePath.split('/').pop(), size }));
+          }
+          const result = await ubuntuNode.uploadUbuntuFileStream(config.ubuntu, {
+            relDir,
+            filename,
+            relFilePath,
+            rootDir,
+            stream: req,
+            maxBytes: 512 * 1024 * 1024,
+          });
+          return sendJson(res, 201, result);
+        }
+
+        // Compatibilidade retroativa: JSON base64 (ate 200 MB)
+        const body = await readJsonBody(req, 200 * 1024 * 1024);
         const buffer = Buffer.from(String(body.contentBase64 || ''), 'base64');
         const result = demo
           ? demo.uploadFile({ filename: body.filename || (body.relFilePath || '').split('/').pop(), size: buffer.length })
@@ -352,8 +374,27 @@ export function createNodeDockServer({
       }
 
       if (req.method === 'POST' && pathname === '/api/ubuntu/files/upload-zip') {
-        // Ate 250 MB em base64 para zip de pasta inteira de servidor/modpack
-        const body = await readJsonBody(req, 250 * 1024 * 1024);
+        const contentType = String(req.headers['content-type'] || '').toLowerCase();
+        if (contentType.includes('application/octet-stream')) {
+          const relDir = url.searchParams.get('relDir') || '';
+          const rootDir = url.searchParams.get('rootDir') || '';
+          if (demo) {
+            for await (const _chunk of req) {
+              // drena stream
+            }
+            return sendJson(res, 201, demo.extractZip());
+          }
+          const result = await ubuntuNode.uploadAndExtractZip(config.ubuntu, {
+            relDir,
+            rootDir,
+            stream: req,
+            maxBytes: 512 * 1024 * 1024,
+          });
+          return sendJson(res, 201, result);
+        }
+
+        // Compatibilidade retroativa: JSON base64 (ate 350 MB)
+        const body = await readJsonBody(req, 350 * 1024 * 1024);
         const buffer = Buffer.from(String(body.contentBase64 || ''), 'base64');
         const result = demo
           ? demo.extractZip()

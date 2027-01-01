@@ -122,3 +122,68 @@ export function uploadBufferViaSsh(target, remoteFilePath, buffer, timeoutMs = 6
     child.stdin.end();
   });
 }
+
+export function uploadStreamViaSsh(
+  target,
+  remoteFilePath,
+  readableStream,
+  { maxBytes = 512 * 1024 * 1024, timeoutMs = 300000 } = {}
+) {
+  const quoted = `'${String(remoteFilePath).replace(/'/g, `'\\''`)}'`;
+  const sshArgs = [...buildSshBaseArgs(target), `cat > ${quoted}`];
+
+  return new Promise((resolve) => {
+    const child = spawn('ssh', sshArgs, { windowsHide: true });
+    let stderr = '';
+    let totalBytes = 0;
+    let finished = false;
+    let abortedError = '';
+
+    const finish = (result) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+
+    const timer = setTimeout(() => {
+      abortedError = 'Timeout no envio do arquivo via SSH.';
+      child.kill('SIGTERM');
+      finish({ ok: false, stderr: abortedError, size: totalBytes });
+    }, timeoutMs);
+
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+    child.stdin.on('error', () => {
+      // Ignora EPIPE se o ssh encerrar antes
+    });
+    child.on('error', (err) => {
+      finish({ ok: false, stderr: err.message, size: totalBytes });
+    });
+    child.on('close', (code) => {
+      finish({
+        ok: code === 0 && !abortedError,
+        stderr: abortedError || stderr.trim(),
+        size: totalBytes,
+      });
+    });
+
+    readableStream.on('data', (chunk) => {
+      totalBytes += chunk.length;
+      if (totalBytes > maxBytes) {
+        abortedError = `Arquivo excede o limite de ${Math.round(maxBytes / (1024 * 1024))} MB.`;
+        readableStream.destroy();
+        child.kill('SIGTERM');
+        finish({ ok: false, stderr: abortedError, size: totalBytes });
+      }
+    });
+    readableStream.on('error', (err) => {
+      abortedError = err.message || 'Erro ao ler stream de upload.';
+      child.kill('SIGTERM');
+      finish({ ok: false, stderr: abortedError, size: totalBytes });
+    });
+
+    readableStream.pipe(child.stdin);
+  });
+}

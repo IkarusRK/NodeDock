@@ -383,20 +383,53 @@ async function loadFiles(relPath = state.currentRelPath) {
   }
 }
 
-async function fileToBase64(file) {
-  const arrayBuf = await file.arrayBuffer();
-  const bytes = new Uint8Array(arrayBuf);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
+function setUploadUi(visible, text = '', pct = 0) {
+  const wrap = $('uploadProgressWrap');
+  const textEl = $('uploadProgress');
+  const pctEl = $('uploadProgressPct');
+  const barEl = $('uploadProgressBar');
+  if (!wrap) return;
+  wrap.style.display = visible ? 'block' : 'none';
+  if (textEl) textEl.textContent = text;
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  if (pctEl) pctEl.textContent = `${clamped}%`;
+  if (barEl) barEl.style.width = `${clamped}%`;
+}
+
+function uploadBinaryWithProgress(url, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.timeout = 300000;
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && typeof onProgress === 'function') {
+        onProgress(evt.loaded, evt.total);
+      }
+    };
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}');
+      } catch {
+        data = { ok: false, error: `Resposta invalida (HTTP ${xhr.status}).` };
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && data.ok !== false) {
+        resolve(data);
+      } else {
+        reject(new Error(data.error || `Falha no envio (HTTP ${xhr.status}).`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Falha de rede durante o envio.'));
+    xhr.ontimeout = () => reject(new Error('Tempo limite excedido ao enviar arquivo.'));
+    xhr.send(file);
+  });
 }
 
 async function uploadSelectedFiles(fileList, { preserveFolder = false } = {}) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
-  const progressEl = $('uploadProgress');
 
   // Se o usuario arrastar um unico .zip, oferece extrair direto no servidor
   if (!preserveFolder && files.length === 1 && files[0].name.toLowerCase().endsWith('.zip')) {
@@ -406,50 +439,66 @@ async function uploadSelectedFiles(fileList, { preserveFolder = false } = {}) {
   }
 
   const baseRel = state.currentRelPath || '';
-  for (let idx = 0; idx < files.length; idx += 1) {
-    const file = files[idx];
-    progressEl.textContent = `Enviando ${idx + 1}/${files.length}: ${file.webkitRelativePath || file.name}...`;
-    const contentBase64 = await fileToBase64(file);
+  const totalBytes = files.reduce((acc, f) => acc + (f.size || 0), 0) || 1;
+  let uploadedBefore = 0;
 
-    let payload;
-    if (preserveFolder && file.webkitRelativePath) {
-      // Remove o nome da pasta raiz selecionada no PC para jogar o conteudo direto na pasta atual do servidor
-      const parts = file.webkitRelativePath.replace(/\\/g, '/').split('/').filter(Boolean);
-      const innerPath = parts.length > 1 ? parts.slice(1).join('/') : parts[0];
-      const fullRel = baseRel ? `${baseRel}/${innerPath}` : innerPath;
-      payload = { relFilePath: fullRel, contentBase64 };
-    } else {
-      payload = { relDir: baseRel || 'mods', filename: file.name, contentBase64 };
+  try {
+    for (let idx = 0; idx < files.length; idx += 1) {
+      const file = files[idx];
+      const displayName = file.webkitRelativePath || file.name;
+      const params = new URLSearchParams();
+      if (preserveFolder && file.webkitRelativePath) {
+        const parts = file.webkitRelativePath.replace(/\\/g, '/').split('/').filter(Boolean);
+        const innerPath = parts.length > 1 ? parts.slice(1).join('/') : parts[0];
+        const fullRel = baseRel ? `${baseRel}/${innerPath}` : innerPath;
+        params.set('relFilePath', fullRel);
+      } else {
+        params.set('relDir', baseRel || 'mods');
+        params.set('filename', file.name);
+      }
+
+      setUploadUi(
+        true,
+        `Enviando ${idx + 1}/${files.length}: ${displayName} (${formatBytes(file.size)})...`,
+        (uploadedBefore / totalBytes) * 100
+      );
+
+      await uploadBinaryWithProgress(`/api/ubuntu/files/upload?${params.toString()}`, file, (loaded, fileTotal) => {
+        const filePct = fileTotal ? Math.round((loaded / fileTotal) * 100) : 0;
+        const globalPct = ((uploadedBefore + loaded) / totalBytes) * 100;
+        const stage = filePct >= 100 ? 'finalizando gravacao no Ubuntu...' : `${formatBytes(loaded)} / ${formatBytes(fileTotal)}`;
+        setUploadUi(true, `Enviando ${idx + 1}/${files.length}: ${displayName} (${stage})`, globalPct);
+      });
+
+      uploadedBefore += file.size || 0;
+      setUploadUi(true, `Concluido ${idx + 1}/${files.length}: ${displayName}`, (uploadedBefore / totalBytes) * 100);
     }
 
-    await api('/api/ubuntu/files/upload', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    toast(`${files.length} arquivo(s) enviado(s)!`);
+    loadFiles(state.currentRelPath);
+    loadOverview();
+  } finally {
+    setUploadUi(false);
   }
-  progressEl.textContent = '';
-  toast(`${files.length} arquivo(s) enviado(s)!`);
-  loadFiles(state.currentRelPath);
-  loadOverview();
 }
 
 async function uploadZipFile(file) {
   if (!file) return;
-  const progressEl = $('uploadProgress');
   try {
-    progressEl.textContent = `Enviando e extraindo ${file.name} (${formatBytes(file.size)})...`;
-    const contentBase64 = await fileToBase64(file);
-    const res = await api('/api/ubuntu/files/upload-zip', {
-      method: 'POST',
-      body: JSON.stringify({ relDir: state.currentRelPath || '', contentBase64 }),
+    const params = new URLSearchParams({ relDir: state.currentRelPath || '' });
+    setUploadUi(true, `Enviando ${file.name} (${formatBytes(file.size)})...`, 0);
+    const res = await uploadBinaryWithProgress(`/api/ubuntu/files/upload-zip?${params.toString()}`, file, (loaded, total) => {
+      const pct = total ? (loaded / total) * 100 : 0;
+      const stage = pct >= 100 ? 'extraindo ZIP no Ubuntu...' : `${formatBytes(loaded)} / ${formatBytes(total)}`;
+      setUploadUi(true, `${file.name} — ${stage}`, pct);
     });
-    progressEl.textContent = '';
     toast(`ZIP extraido: ${res.extracted} arquivos em ${res.dest}`);
     loadFiles(state.currentRelPath);
     loadOverview();
   } catch (err) {
-    progressEl.textContent = '';
     toast(err.message);
+  } finally {
+    setUploadUi(false);
   }
 }
 

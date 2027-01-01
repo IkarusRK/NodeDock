@@ -157,7 +157,15 @@
 
         <div id="dropzone" class="dropzone">
           Arraste arquivos <strong>.jar</strong>, configs ou um <strong>.zip</strong> de modpack aqui (ou clique para selecionar).
-          <div id="uploadProgress" class="metric-sub" style="margin-top:6px;"></div>
+          <div id="uploadProgressWrap" style="display:none; margin-top:10px; text-align:left;">
+            <div class="row" style="margin-bottom:4px;">
+              <span id="uploadProgress" class="metric-sub" style="margin:0;"></span>
+              <strong id="uploadProgressPct" style="font-size:12px;">0%</strong>
+            </div>
+            <div class="progress">
+              <div id="uploadProgressBar" class="progress-bar" style="width:0%; transition: width 0.15s linear;"></div>
+            </div>
+          </div>
           <input id="fileInput" type="file" multiple hidden />
           <input id="folderInput" type="file" webkitdirectory directory multiple hidden />
           <input id="zipInput" type="file" accept=".zip" hidden />
